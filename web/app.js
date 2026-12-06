@@ -14,6 +14,7 @@ let lastData = null;      // the student's classes from the server
 let lastBlocks = [];      // the study blocks from the server
 let lastReg = "";         // the registration the timetable was built from
 let savedFocus = [];      // hardest courses remembered from last time
+let planNote = "";        // e.g. "Only 5 of 8 study hours fit"
 
 // Make text safe to place inside HTML
 function esc(text) {
@@ -74,15 +75,22 @@ async function startApp(data) {
   window.scrollTo(0, 0);
 
   document.getElementById("greeting").textContent =
-    (data.isNew ? "Welcome, " : "Welcome back, ") + student.username;
-  document.getElementById("whoChip").textContent =
-    DEPARTMENTS[student.programme] + " · Level " + student.level;
+    data.isNew ? "Welcome to ClassCue." : "Welcome back.";
+  document.getElementById("profName").textContent = student.username;
+  document.getElementById("profUser").textContent = student.username;
+  document.getElementById("profDept").textContent = DEPARTMENTS[student.programme];
+  document.getElementById("profLevel").textContent = "Level " + student.level;
+  document.getElementById("avatar").textContent = student.username.charAt(0).toUpperCase();
 
   // reset anything left from a previous student
   lastData = null;
   lastBlocks = [];
+  planNote = "";
   document.getElementById("result").hidden = true;
   document.getElementById("prefs").hidden = true;
+  document.getElementById("emptyTimetable").hidden = false;
+  document.getElementById("emptyStudy").hidden = false;
+  showView("courses");
 
   const box = document.getElementById("courses");
   box.textContent = "Loading courses...";
@@ -239,8 +247,12 @@ async function buildTimetable(save = true) {
   drawFocusChoices(reg);
   document.getElementById("result").hidden = false;
   document.getElementById("prefs").hidden = false;
+  document.getElementById("emptyTimetable").hidden = true;
+  document.getElementById("emptyStudy").hidden = true;
   document.getElementById("planMessage").textContent = "";
+  planNote = "";
   drawWeek();
+  showView("timetable");
 }
 
 // The "hardest courses" ticks only list the courses the student registered for
@@ -282,8 +294,12 @@ function drawWeek() {
   const studyChip = lastBlocks.length > 0
     ? `<span class="chip">${lastBlocks.length} study hour${lastBlocks.length === 1 ? "" : "s"}</span>`
     : "";
+  const noteChip = planNote ? `<span class="chip bad">${esc(planNote)}</span>` : "";
   document.getElementById("summary").innerHTML =
-    `<span class="chip">${data.slots.length} classes this week</span>` + clashChip + studyChip;
+    `<span class="chip">${data.slots.length} classes this week</span>` + clashChip + studyChip + noteChip;
+  document.getElementById("printTitle").textContent =
+    "ClassCue timetable · " + student.username + " · " + DEPARTMENTS[student.programme] +
+    " · Level " + student.level + " · Semester 1, 2026/2027";
 
   const week = document.getElementById("week");
   week.innerHTML = "";
@@ -361,12 +377,14 @@ async function buildPlan(save = true) {
   }
 
   lastBlocks = data.blocks;
+  planNote = "";
   if (lastBlocks.length === 0) {
     message.textContent = "No free hours found in that time of day. Try another time or fewer free days.";
   } else if (lastBlocks.length < Number(hours)) {
-    message.textContent = "Only " + lastBlocks.length + " of " + hours + " hours fit. Try another time of day.";
+    planNote = "Only " + lastBlocks.length + " of " + hours + " study hours fit";
   }
   drawWeek();
+  if (lastBlocks.length > 0) showView("timetable");   // the study blocks appear in the weekly grid
 }
 
 function switchStudent() {
@@ -376,6 +394,50 @@ function switchStudent() {
   document.getElementById("profileMessage").textContent = "";
   window.scrollTo(0, 0);
 }
+
+/* ================= tabs, theme, PDF ================= */
+
+// Show one tab of the app and hide the others
+function showView(name) {
+  for (const view of document.querySelectorAll(".view")) {
+    view.hidden = view.id !== "view-" + name;
+  }
+  for (const button of document.querySelectorAll(".nav-btn")) {
+    if (button.dataset.view === name) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  window.scrollTo(0, 0);
+}
+
+// Light or dark theme, remembered in this browser
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("classcueTheme", theme); } catch (e) { /* storage may be blocked */ }
+  for (const button of document.querySelectorAll(".theme-toggle")) {
+    button.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+  }
+}
+
+// Download PDF: the browser's print dialog has "Save as PDF"; the print styles show only the timetable
+function downloadPdf() {
+  const oldTitle = document.title;
+  document.title = "ClassCue timetable - " + student.username;   // becomes the PDF file name
+  window.print();
+  document.title = oldTitle;
+}
+
+for (const button of document.querySelectorAll(".nav-btn")) {
+  button.addEventListener("click", () => showView(button.dataset.view));
+}
+for (const button of document.querySelectorAll(".theme-toggle")) {
+  button.addEventListener("click", () =>
+    setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+}
+for (const button of document.querySelectorAll(".theme-choice")) {
+  button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
+}
+document.getElementById("download").addEventListener("click", downloadPdf);
+setTheme(document.documentElement.dataset.theme || "light");
 
 document.getElementById("profileForm").addEventListener("submit", onContinue);
 document.getElementById("build").addEventListener("click", () => buildTimetable(true));

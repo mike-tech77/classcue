@@ -5,11 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ClassCue</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    // choose the saved theme (or the computer's) before the page draws, so it does not flash
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem("classcueTheme"); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
 </head>
 <body data-dept="CE">
 
   <!-- ================= WELCOME ================= -->
   <section id="welcome" class="welcome">
+    <button type="button" class="theme-fab theme-toggle" aria-label="Switch light or dark theme"></button>
     <div class="art-panel">
       <div class="brand">Class<span>Cue</span></div>
       <h1>Your timetable, your way.</h1>
@@ -120,72 +132,126 @@
   </section>
 
   <!-- ================= APP ================= -->
-  <div id="app" hidden>
-    <header class="topbar">
+  <div id="app" class="shell" hidden>
+
+    <aside class="sidebar">
       <div class="brand small">Class<span>Cue</span></div>
-      <div class="who">
-        <span id="greeting"></span>
-        <span id="whoChip" class="who-chip"></span>
-        <button type="button" id="switch" class="ghost-light">Switch student</button>
-      </div>
-    </header>
+      <nav class="nav">
+        <button type="button" data-view="courses"   class="nav-btn"><span class="ico">&#9776;</span><span>Courses</span></button>
+        <button type="button" data-view="timetable" class="nav-btn"><span class="ico">&#9638;</span><span>Timetable</span></button>
+        <button type="button" data-view="study"     class="nav-btn"><span class="ico">&#9201;</span><span>Study plan</span></button>
+        <button type="button" data-view="profile"   class="nav-btn"><span class="ico">&#9786;</span><span>Profile</span></button>
+      </nav>
+      <button type="button" class="theme-toggle side-theme" aria-label="Switch light or dark theme"></button>
+    </aside>
 
     <main>
-      <section class="card">
-        <h2><span class="step">1</span> My courses</h2>
-        <p class="hint">These are the courses for your department and level. Untick any you are not taking and choose your group where there is one.</p>
-        <div id="courses" class="courses">Loading courses...</div>
+      <!-- ---------- Courses ---------- -->
+      <section class="view" id="view-courses">
+        <div class="card">
+          <h2>My courses</h2>
+          <p class="hint">These are the courses for your department and level. Untick any you are not taking and choose your group where there is one.</p>
+          <div id="courses" class="courses">Loading courses...</div>
 
-        <div id="carryBox" class="carry" hidden>
-          <label for="carrySelect">Carrying a course from another level?</label>
-          <div class="carry-row">
-            <select id="carrySelect"></select>
-            <button type="button" id="carryAdd" class="small">Add</button>
+          <div id="carryBox" class="carry" hidden>
+            <label for="carrySelect">Carrying a course from another level?</label>
+            <div class="carry-row">
+              <select id="carrySelect"></select>
+              <button type="button" id="carryAdd" class="small">Add</button>
+            </div>
+          </div>
+
+          <button id="build">Build my timetable</button>
+          <p id="message" class="error"></p>
+        </div>
+      </section>
+
+      <!-- ---------- Timetable ---------- -->
+      <section class="view" id="view-timetable" hidden>
+        <div class="card">
+          <h2>My timetable</h2>
+          <p id="emptyTimetable" class="hint">Nothing here yet. Pick your courses first and press "Build my timetable".</p>
+
+          <div id="result" hidden>
+            <div class="print-only" id="printTitle"></div>
+            <div class="row-between">
+              <div id="summary" class="chips"></div>
+              <button type="button" id="download" class="small no-print">Download PDF</button>
+            </div>
+            <ul id="clashes"></ul>
+            <div id="week"></div>
           </div>
         </div>
-
-        <button id="build">Build my timetable</button>
-        <p id="message" class="error"></p>
       </section>
 
-      <section class="card" id="result" hidden>
-        <h2><span class="step">2</span> My timetable</h2>
-        <div id="summary" class="chips"></div>
-        <ul id="clashes"></ul>
-        <div id="week"></div>
+      <!-- ---------- Study plan ---------- -->
+      <section class="view" id="view-study" hidden>
+        <div class="card">
+          <h2>My study plan</h2>
+          <p id="emptyStudy" class="hint">Build your timetable first. The study plan fills the free gaps between your classes.</p>
+
+          <div id="prefs" hidden>
+            <p class="hint">Tell ClassCue how you like to study. It fills the free gaps between your classes.</p>
+
+            <div class="form">
+              <label>Study hours per week
+                <input type="number" id="hours" value="8" min="1" max="30">
+              </label>
+              <label>Best time of day
+                <select id="when">
+                  <option value="6-12">Morning (6:00 - 12:00)</option>
+                  <option value="12-17">Afternoon (12:00 - 17:00)</option>
+                  <option value="17-22" selected>Evening (17:00 - 22:00)</option>
+                </select>
+              </label>
+            </div>
+
+            <p class="label">Days to keep free</p>
+            <div class="pills" id="freeDays">
+              <label class="pill"><input type="checkbox" value="Monday"> Mon</label>
+              <label class="pill"><input type="checkbox" value="Tuesday"> Tue</label>
+              <label class="pill"><input type="checkbox" value="Wednesday"> Wed</label>
+              <label class="pill"><input type="checkbox" value="Thursday"> Thu</label>
+              <label class="pill"><input type="checkbox" value="Friday"> Fri</label>
+            </div>
+
+            <p class="label">Hardest courses (study time goes to these; tick none to include all)</p>
+            <div class="pills" id="focus"></div>
+
+            <button id="plan">Build my study plan</button>
+            <p id="planMessage" class="error"></p>
+          </div>
+        </div>
       </section>
 
-      <section class="card" id="prefs" hidden>
-        <h2><span class="step">3</span> My study plan</h2>
-        <p class="hint">Tell ClassCue how you like to study. It fills the free gaps between your classes.</p>
-
-        <div class="form">
-          <label>Study hours per week
-            <input type="number" id="hours" value="8" min="1" max="30">
-          </label>
-          <label>Best time of day
-            <select id="when">
-              <option value="6-12">Morning (6:00 - 12:00)</option>
-              <option value="12-17">Afternoon (12:00 - 17:00)</option>
-              <option value="17-22" selected>Evening (17:00 - 22:00)</option>
-            </select>
-          </label>
+      <!-- ---------- Profile ---------- -->
+      <section class="view" id="view-profile" hidden>
+        <div class="card">
+          <h2>Profile</h2>
+          <div class="profile-head">
+            <div class="avatar" id="avatar"></div>
+            <div>
+              <div class="profile-name" id="profName"></div>
+              <div class="hint" id="greeting"></div>
+            </div>
+          </div>
+          <dl class="facts">
+            <dt>Username</dt><dd id="profUser"></dd>
+            <dt>Department</dt><dd id="profDept"></dd>
+            <dt>Level</dt><dd id="profLevel"></dd>
+          </dl>
+          <p class="hint">To change your department or level, press "Switch student" and continue with the new choice.</p>
+          <button type="button" id="switch" class="small">Switch student</button>
         </div>
 
-        <p class="label">Days to keep free</p>
-        <div class="pills" id="freeDays">
-          <label class="pill"><input type="checkbox" value="Monday"> Mon</label>
-          <label class="pill"><input type="checkbox" value="Tuesday"> Tue</label>
-          <label class="pill"><input type="checkbox" value="Wednesday"> Wed</label>
-          <label class="pill"><input type="checkbox" value="Thursday"> Thu</label>
-          <label class="pill"><input type="checkbox" value="Friday"> Fri</label>
+        <div class="card">
+          <h2>Appearance</h2>
+          <p class="hint">Choose how ClassCue looks on this device.</p>
+          <div class="pills">
+            <button type="button" class="small theme-choice" data-theme-choice="light">Light</button>
+            <button type="button" class="small theme-choice" data-theme-choice="dark">Dark</button>
+          </div>
         </div>
-
-        <p class="label">Hardest courses (study time goes to these; tick none to include all)</p>
-        <div class="pills" id="focus"></div>
-
-        <button id="plan">Build my study plan</button>
-        <p id="planMessage" class="error"></p>
       </section>
     </main>
   </div>
