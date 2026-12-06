@@ -134,7 +134,7 @@ public class Server {
             List<String> slotJson = new ArrayList<>();
             List<String> clashJson = new ArrayList<>();
             for (String day : DAYS) {
-                List<TimetableSlot> mine = StudentFilter.filter(Main.loadByDay(day), registered);
+                List<TimetableSlot> mine = mineFor(Main.loadByDay(day), registered);
                 for (TimetableSlot s : mine) {
                     slotJson.add("{\"course\":" + q(s.courseCode)
                             + ",\"group\":" + q(s.groupLabel)
@@ -177,7 +177,7 @@ public class Server {
         try {
             Map<String, List<TimetableSlot>> week = new LinkedHashMap<>();
             for (String day : DAYS) {
-                week.put(day, StudentFilter.filter(Main.loadByDay(day), registered));
+                week.put(day, mineFor(Main.loadByDay(day), registered));
             }
             List<String> blockJson = new ArrayList<>();
             for (Planner.StudyBlock b : Planner.planBlocks(week, hours, from * 60, to * 60,
@@ -329,6 +329,30 @@ public class Server {
     static void dbError(HttpExchange ex, SQLException e) throws IOException {
         e.printStackTrace();
         send(ex, 500, error("Database error. Check the server's Run window for details."));
+    }
+
+    // The student's classes. A course saved with group "AB" (Both) keeps the A and the B classes.
+    static List<TimetableSlot> mineFor(List<TimetableSlot> all, Map<String, String> registered) {
+        Map<String, String> asA = new HashMap<>();
+        Map<String, String> asB = new HashMap<>();
+        boolean anyBoth = false;
+        for (Map.Entry<String, String> e : registered.entrySet()) {
+            if ("AB".equals(e.getValue())) {
+                asA.put(e.getKey(), "A");
+                asB.put(e.getKey(), "B");
+                anyBoth = true;
+            } else {
+                asA.put(e.getKey(), e.getValue());
+                asB.put(e.getKey(), e.getValue());
+            }
+        }
+        List<TimetableSlot> mine = new ArrayList<>(StudentFilter.filter(all, asA));
+        if (anyBoth) {
+            for (TimetableSlot slot : StudentFilter.filter(all, asB)) {
+                if (!mine.contains(slot)) mine.add(slot);
+            }
+        }
+        return mine;
     }
 
     // "CE 251:,CE 271:A" -> {"CE 251": "", "CE 271": "A"}

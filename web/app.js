@@ -4,7 +4,8 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const DEPARTMENTS = { CE: "Computer Science and Engineering", DS: "Data Science" };
 
 // One jewel colour per course, so the week is easy to scan
-const COLOURS = ["#0f8a63", "#2b4fd0", "#7b4bb7", "#d98a0b", "#0e8fa0", "#6b9b1f", "#4b3fa8", "#d0508f"];
+// purples, greens and a graphite, so the courses are easy to tell apart
+const COLOURS = ["#6d3fa8", "#178a5e", "#9552d0", "#4d4565", "#2a7f62", "#b072d6", "#3b3350", "#8a5cb8"];
 const colourOf = {};
 
 let student = null;       // { username, programme, level } once the student has continued
@@ -14,6 +15,7 @@ let lastData = null;      // the student's classes from the server
 let lastBlocks = [];      // the study blocks from the server
 let lastReg = "";         // the registration the timetable was built from
 let savedFocus = [];      // hardest courses remembered from last time
+let group = "A";           // the whole-timetable group choice: A, B or AB (both)
 let planNote = "";        // e.g. "Only 5 of 8 study hours fit"
 
 // Make text safe to place inside HTML
@@ -81,6 +83,9 @@ async function startApp(data) {
   document.getElementById("profDept").textContent = DEPARTMENTS[student.programme];
   document.getElementById("profLevel").textContent = "Level " + student.level;
   document.getElementById("avatar").textContent = student.username.charAt(0).toUpperCase();
+  document.getElementById("sideAvatar").textContent = student.username.charAt(0).toUpperCase();
+  document.getElementById("sideName").textContent = student.username;
+  onStudentStart();
 
   // reset anything left from a previous student
   lastData = null;
@@ -93,7 +98,7 @@ async function startApp(data) {
   showView("courses");
 
   const box = document.getElementById("courses");
-  box.textContent = "Loading courses...";
+  box.innerHTML = '<div class="skeleton sk-tile"></div>'.repeat(6);     // grey placeholders while loading
   try {
     pool = await get("/api/courses?programme=" + encodeURIComponent(student.programme));
   } catch (error) {
@@ -110,8 +115,9 @@ async function startApp(data) {
 
   // a returning student sees their timetable (and study plan) straight away
   if (savedMap && shown.length > 0) {
-    await buildTimetable(false);
-    if (data.preferences && lastData) await buildPlan(false);
+    await buildTimetable(false, false);
+    if (data.preferences && lastData) await buildPlan(false, false);
+    if (lastData) showView("home");
   }
 }
 
@@ -127,6 +133,14 @@ function parseRegistration(text) {
 }
 
 function renderCourses(savedMap) {
+  // returning student: take the group from what was saved
+  group = "A";
+  if (savedMap) {
+    const saved = Object.values(savedMap).filter(g => g !== "");
+    if (saved.includes("AB")) group = "AB";
+    else if (saved.length > 0) group = saved[0];
+  }
+  setGroup(group);
   const box = document.getElementById("courses");
   box.innerHTML = "";
   if (shown.length === 0) {
@@ -134,32 +148,36 @@ function renderCourses(savedMap) {
   }
   for (const c of shown) {
     const checked = savedMap ? (c.code in savedMap) : true;
-    addTile(c, checked, savedMap ? savedMap[c.code] : "");
+    addTile(c, checked);
   }
   refreshCarryChoices();
+  refreshGroupBar();
 }
 
-function addTile(course, checked, group) {
+// Show the group switch only when some listed course has groups
+function refreshGroupBar() {
+  document.getElementById("groupBar").hidden = !shown.some(c => c.groups.length > 0);
+}
+
+function setGroup(value) {
+  group = value;
+  for (const button of document.querySelectorAll("#groupSeg button")) {
+    button.setAttribute("aria-pressed", button.dataset.group === value ? "true" : "false");
+  }
+}
+
+function addTile(course, checked) {
   const row = document.createElement("div");
   row.className = "course";
   row.dataset.code = course.code;
   row.style.setProperty("--c", colourOf[course.code] || "#2b4fd0");
-
-  let groupPicker = "";
-  if (course.groups.length > 0) {
-    const options = course.groups
-      .map(g => `<option value="${esc(g)}"${g === group ? " selected" : ""}>Group ${esc(g)}</option>`)
-      .join("");
-    groupPicker = `<select class="course-group">${options}</select>`;
-  }
 
   const title = course.title ? " " + esc(course.title) : "";
   const credits = (course.credits === null || course.credits === undefined) ? ""
     : ` <small>(${course.credits} credit${course.credits === 1 ? "" : "s"})</small>`;
   row.innerHTML =
     `<input type="checkbox" class="course-check"${checked ? " checked" : ""}>` +
-    `<label><b>${esc(course.code)}</b>${title}${credits}</label>` +
-    groupPicker;
+    `<label><b>${esc(course.code)}</b>${title}${credits}</label>`;
   // clicking the text ticks the box
   row.querySelector("label").addEventListener("click", () => {
     const box = row.querySelector(".course-check");
@@ -187,8 +205,9 @@ function addCarryOver() {
   const course = pool.find(c => c.code === code);
   if (!course) return;
   shown.push(course);
-  addTile(course, true, "");
+  addTile(course, true);
   refreshCarryChoices();
+  refreshGroupBar();
 }
 
 // Turn the ticked courses into "CE 251:,CE 271:A,..."
@@ -196,8 +215,9 @@ function buildRegistration() {
   const parts = [];
   for (const row of document.querySelectorAll("#courses .course")) {
     if (!row.querySelector(".course-check").checked) continue;
-    const select = row.querySelector(".course-group");
-    parts.push(row.dataset.code + ":" + (select ? select.value : ""));
+    const course = shown.find(c => c.code === row.dataset.code);
+    const hasGroups = course && course.groups.length > 0;
+    parts.push(row.dataset.code + ":" + (hasGroups ? group : ""));
   }
   return parts.join(",");
 }
@@ -212,7 +232,7 @@ function shortTime(t) {
 }
 
 // Step 2: save the courses, ask the server for this student's timetable and draw it
-async function buildTimetable(save = true) {
+async function buildTimetable(save = true, go = true) {
   const message = document.getElementById("message");
   message.textContent = "";
 
@@ -222,6 +242,17 @@ async function buildTimetable(save = true) {
     return;
   }
 
+  // show grey placeholders while the server answers
+  if (go) {
+    document.getElementById("emptyTimetable").hidden = true;
+    document.getElementById("result").hidden = false;
+    document.getElementById("summary").innerHTML = "";
+    document.getElementById("clashes").innerHTML = "";
+    document.getElementById("week").innerHTML =
+      ('<div><div class="skeleton sk-head"></div>' + '<div class="skeleton sk-slot"></div>'.repeat(2) + "</div>").repeat(5);
+    showView("timetable");
+  }
+
   let data;
   try {
     if (save) await post("/api/registration", { username: student.username, reg });
@@ -229,6 +260,12 @@ async function buildTimetable(save = true) {
   } catch (error) {
     message.textContent = error.message === "Failed to fetch"
       ? "Cannot reach the ClassCue server." : error.message;
+    if (go) {
+      document.getElementById("result").hidden = lastData === null;
+      document.getElementById("emptyTimetable").hidden = lastData !== null;
+      showView("courses");
+    }
+    toast(message.textContent, "bad");
     return;
   }
 
@@ -252,7 +289,8 @@ async function buildTimetable(save = true) {
   document.getElementById("planMessage").textContent = "";
   planNote = "";
   drawWeek();
-  showView("timetable");
+  if (go) showView("timetable");
+  if (save) toast("Timetable built and saved", "ok");
 }
 
 // The "hardest courses" ticks only list the courses the student registered for
@@ -345,10 +383,11 @@ function drawWeek() {
     }
     week.appendChild(column);
   }
+  refreshExtras();     // home, free time and reminders use the same data
 }
 
 // Step 3: save the study settings, ask the server for the plan and draw it
-async function buildPlan(save = true) {
+async function buildPlan(save = true, go = true) {
   const message = document.getElementById("planMessage");
   message.textContent = "";
 
@@ -384,7 +423,10 @@ async function buildPlan(save = true) {
     planNote = "Only " + lastBlocks.length + " of " + hours + " study hours fit";
   }
   drawWeek();
-  if (lastBlocks.length > 0) showView("timetable");   // the study blocks appear in the weekly grid
+  if (lastBlocks.length > 0) {
+    if (go) showView("timetable");   // the study blocks appear in the weekly grid
+    if (save) toast("Study plan built", "ok");
+  }
 }
 
 function switchStudent() {
@@ -399,6 +441,7 @@ function switchStudent() {
 
 // Show one tab of the app and hide the others
 function showView(name) {
+  if (name === "home") drawHome();          // refresh the greeting and the countdown
   for (const view of document.querySelectorAll(".view")) {
     view.hidden = view.id !== "view-" + name;
   }
@@ -415,6 +458,18 @@ function setTheme(theme) {
   try { localStorage.setItem("classcueTheme", theme); } catch (e) { /* storage may be blocked */ }
   for (const button of document.querySelectorAll(".theme-toggle")) {
     button.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+  }
+  for (const button of document.querySelectorAll("[data-theme-choice]")) {
+    button.setAttribute("aria-pressed", button.dataset.themeChoice === theme ? "true" : "false");
+  }
+}
+
+// Colour style: orchid (default) or mocha
+function setPalette(palette) {
+  document.documentElement.dataset.palette = palette;
+  try { localStorage.setItem("classcuePalette", palette); } catch (e) { /* storage may be blocked */ }
+  for (const button of document.querySelectorAll("[data-palette-choice]")) {
+    button.setAttribute("aria-pressed", button.dataset.paletteChoice === palette ? "true" : "false");
   }
 }
 
@@ -433,16 +488,23 @@ for (const button of document.querySelectorAll(".theme-toggle")) {
   button.addEventListener("click", () =>
     setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 }
-for (const button of document.querySelectorAll(".theme-choice")) {
+for (const button of document.querySelectorAll("[data-theme-choice]")) {
   button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
+}
+for (const button of document.querySelectorAll("[data-palette-choice]")) {
+  button.addEventListener("click", () => setPalette(button.dataset.paletteChoice));
 }
 document.getElementById("download").addEventListener("click", downloadPdf);
 setTheme(document.documentElement.dataset.theme || "light");
+setPalette(document.documentElement.dataset.palette || "orchid");
 
 document.getElementById("profileForm").addEventListener("submit", onContinue);
 document.getElementById("build").addEventListener("click", () => buildTimetable(true));
 document.getElementById("plan").addEventListener("click", () => buildPlan(true));
 document.getElementById("carryAdd").addEventListener("click", addCarryOver);
+for (const button of document.querySelectorAll("#groupSeg button")) {
+  button.addEventListener("click", () => setGroup(button.dataset.group));
+}
 document.getElementById("switch").addEventListener("click", switchStudent);
 
 // remember the last username in this browser, as a convenience

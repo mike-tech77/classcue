@@ -51,7 +51,7 @@ public class Students {
     }
 
     public static boolean validGroup(String s) {
-        return "".equals(s) || "A".equals(s) || "B".equals(s);
+        return "".equals(s) || "A".equals(s) || "B".equals(s) || "AB".equals(s);   // AB = both groups
     }
 
     public static boolean validWindow(String s) {

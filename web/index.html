@@ -14,6 +14,9 @@
         theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
       document.documentElement.dataset.theme = theme;
+      var palette = null;
+      try { palette = localStorage.getItem("classcuePalette"); } catch (e) {}
+      document.documentElement.dataset.palette = palette === "mocha" ? "mocha" : "orchid";
     })();
   </script>
 </head>
@@ -30,7 +33,7 @@
       <!-- artwork for Computer Science and Engineering -->
       <div class="art art-ce" aria-hidden="true">
         <svg viewBox="0 0 420 300">
-          <g fill="none" stroke="#7ff0c4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <g fill="none" style="stroke:var(--spark)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M160 125 H100 V70 H40"/>
             <path d="M160 150 H30"/>
             <path d="M160 175 H90 V230 H50"/>
@@ -42,7 +45,7 @@
             <path d="M215 200 V260 H150"/>
             <path d="M245 200 V250 H300 V280"/>
           </g>
-          <g fill="#7ff0c4">
+          <g style="fill:var(--spark)">
             <circle cx="40" cy="70" r="6"/><circle cx="30" cy="150" r="6"/><circle cx="50" cy="230" r="6"/>
             <circle cx="260" cy="20" r="6"/><circle cx="330" cy="30" r="6"/><circle cx="390" cy="90" r="6"/>
             <circle cx="395" cy="150" r="6"/><circle cx="385" cy="225" r="6"/><circle cx="150" cy="260" r="6"/>
@@ -69,9 +72,9 @@
             <rect x="235" y="115" width="32" height="135" rx="4"/>
             <rect x="285" y="80" width="32" height="170" rx="4"/>
           </g>
-          <rect x="335" y="100" width="32" height="150" rx="4" fill="#ffd166" fill-opacity="0.9"/>
-          <polyline points="101,190 151,155 201,170 251,115 301,80 351,100" fill="none" stroke="#ffd166" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <g fill="#fff" stroke="#ffd166" stroke-width="3">
+          <rect x="335" y="100" width="32" height="150" rx="4" style="fill:var(--spark2)" fill-opacity="0.9"/>
+          <polyline points="101,190 151,155 201,170 251,115 301,80 351,100" fill="none" style="stroke:var(--spark2)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <g fill="#fff" style="stroke:var(--spark2)" stroke-width="3">
             <circle cx="101" cy="190" r="5"/><circle cx="151" cy="155" r="5"/><circle cx="201" cy="170" r="5"/>
             <circle cx="251" cy="115" r="5"/><circle cx="301" cy="80" r="5"/><circle cx="351" cy="100" r="5"/>
           </g>
@@ -84,7 +87,7 @@
               <circle cx="80" cy="45" r="6"/><circle cx="140" cy="30" r="6"/>
               <circle cx="190" cy="70" r="6"/><circle cx="130" cy="75" r="6"/>
             </g>
-            <g fill="#ffd166" fill-opacity="0.85">
+            <g style="fill:var(--spark2)" fill-opacity="0.85">
               <circle cx="300" cy="35" r="4"/><circle cx="325" cy="55" r="4"/><circle cx="350" cy="30" r="4"/>
               <circle cx="375" cy="60" r="4"/><circle cx="395" cy="40" r="4"/>
             </g>
@@ -137,20 +140,60 @@
     <aside class="sidebar">
       <div class="brand small">Class<span>Cue</span></div>
       <nav class="nav">
-        <button type="button" data-view="courses"   class="nav-btn"><span class="ico">&#9776;</span><span>Courses</span></button>
-        <button type="button" data-view="timetable" class="nav-btn"><span class="ico">&#9638;</span><span>Timetable</span></button>
-        <button type="button" data-view="study"     class="nav-btn"><span class="ico">&#9201;</span><span>Study plan</span></button>
-        <button type="button" data-view="profile"   class="nav-btn"><span class="ico">&#9786;</span><span>Profile</span></button>
+        <button type="button" data-view="home" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/><path d="M9 21v-6h6v6"/></svg></span><span class="full">Home</span><span class="short">Home</span></button>
+        <button type="button" data-view="courses" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span><span class="full">Courses</span><span class="short">Courses</span></button>
+        <button type="button" data-view="timetable" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span class="full">Timetable</span><span class="short">Week</span></button>
+        <button type="button" data-view="free" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="full">Free time</span><span class="short">Free</span></button>
+        <button type="button" data-view="study" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-9-1v13c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1zM12 6v13"/></svg></span><span class="full">Study plan</span><span class="short">Study</span></button>
+        <button type="button" data-view="reminders" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><span class="full">Reminders</span><span class="short">Alerts</span></button>
+        <button type="button" data-view="profile" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span><span class="full">Profile</span><span class="short">Me</span></button>
       </nav>
+      <div class="side-user"><span class="avatar sm" id="sideAvatar"></span><span id="sideName"></span></div>
       <button type="button" class="theme-toggle side-theme" aria-label="Switch light or dark theme"></button>
     </aside>
 
     <main>
+      <!-- ---------- Home ---------- -->
+      <section class="view" id="view-home" hidden>
+        <div class="card hero">
+          <p class="eyebrow" id="homeDate"></p>
+          <h2 id="homeHello"></h2>
+          <p class="hint" id="homeSub"></p>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h3>Next class</h3>
+            <div id="nextClass"></div>
+          </div>
+          <div class="card">
+            <h3 id="todayTitle">Today</h3>
+            <div id="todayList"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>This week</h3>
+          <div id="weekStats" class="stats"></div>
+          <div class="quick">
+            <button type="button" data-go="timetable" class="small">Open timetable</button>
+            <button type="button" data-go="free" class="small secondary">Find free time</button>
+            <button type="button" data-go="reminders" class="small secondary">Set reminders</button>
+          </div>
+        </div>
+      </section>
+
       <!-- ---------- Courses ---------- -->
       <section class="view" id="view-courses">
         <div class="card">
           <h2>My courses</h2>
-          <p class="hint">These are the courses for your department and level. Untick any you are not taking and choose your group where there is one.</p>
+          <p class="hint">These are the courses for your department and level. Untick any you are not taking. If your classes are split into groups, choose your group below.</p>
+          <div id="groupBar" class="group-bar" hidden>
+            <span class="label">My group</span>
+            <div class="seg" id="groupSeg">
+              <button type="button" data-group="A" aria-pressed="true">Group A</button>
+              <button type="button" data-group="B" aria-pressed="false">Group B</button>
+              <button type="button" data-group="AB" aria-pressed="false">Both</button>
+            </div>
+          </div>
           <div id="courses" class="courses">Loading courses...</div>
 
           <div id="carryBox" class="carry" hidden>
@@ -176,10 +219,24 @@
             <div class="print-only" id="printTitle"></div>
             <div class="row-between">
               <div id="summary" class="chips"></div>
-              <button type="button" id="download" class="small no-print">Download PDF</button>
+              <button type="button" id="download" class="small secondary no-print">Download PDF</button>
             </div>
             <ul id="clashes"></ul>
             <div id="week"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- Free time ---------- -->
+      <section class="view" id="view-free" hidden>
+        <div class="card">
+          <h2>Free time</h2>
+          <p id="emptyFree" class="hint">Build your timetable first. Then ClassCue shows the gaps between your classes.</p>
+          <div id="freeBox" hidden>
+            <p class="hint">The bars show 06:30 to 19:00. Gaps of 30 minutes or more are listed under each day.</p>
+            <div id="freeSummary" class="chips"></div>
+            <div class="legend"><span>Class</span><span class="ls">Study block</span><span class="lf">Free</span></div>
+            <div id="freeDays"></div>
           </div>
         </div>
       </section>
@@ -218,9 +275,41 @@
             <p class="label">Hardest courses (study time goes to these; tick none to include all)</p>
             <div class="pills" id="focus"></div>
 
-            <button id="plan">Build my study plan</button>
+            <button id="plan" class="secondary">Build my study plan</button>
             <p id="planMessage" class="error"></p>
           </div>
+        </div>
+      </section>
+
+      <!-- ---------- Reminders ---------- -->
+      <section class="view" id="view-reminders" hidden>
+        <div class="card">
+          <h2>Reminders</h2>
+          <p class="hint">Get a reminder before each of your classes.</p>
+          <p class="label">Remind me before every class</p>
+          <div class="pills" id="leadPills">
+            <label class="pill"><input type="checkbox" value="15"> 15 minutes</label>
+            <label class="pill"><input type="checkbox" value="30"> 30 minutes</label>
+            <label class="pill"><input type="checkbox" value="60"> 1 hour</label>
+            <label class="pill"><input type="checkbox" value="1440"> 1 day</label>
+          </div>
+          <div class="row-actions">
+            <button type="button" id="enableNotif" class="small">Turn on notifications</button>
+            <button type="button" id="testNotif" class="small secondary">Send a test reminder</button>
+            <span id="notifState" class="chip"></span>
+          </div>
+          <p class="note">Reminders appear while ClassCue is open in your browser (a background tab is fine). Your choices are saved on this device. To be reminded when the browser is closed, add your timetable to your calendar below.</p>
+        </div>
+
+        <div class="card">
+          <h2>Add to my calendar</h2>
+          <p class="hint">Download a calendar file and open it in Google Calendar, Outlook or Apple Calendar. Every class repeats weekly and carries the reminder times you ticked above.</p>
+          <label class="inline">Repeat for <input type="number" id="icsWeeks" value="15" min="1" max="30"> weeks</label>
+          <div class="row-actions">
+            <button type="button" id="icsDownload" class="small secondary">Download calendar file</button>
+          </div>
+          <p id="icsMsg" class="error"></p>
+          <p class="note">The file does not know your semester dates. Change the number of weeks if your semester is shorter or longer.</p>
         </div>
       </section>
 
@@ -247,15 +336,23 @@
         <div class="card">
           <h2>Appearance</h2>
           <p class="hint">Choose how ClassCue looks on this device.</p>
+          <p class="label">Mode</p>
           <div class="pills">
             <button type="button" class="small theme-choice" data-theme-choice="light">Light</button>
             <button type="button" class="small theme-choice" data-theme-choice="dark">Dark</button>
+          </div>
+          <p class="label">Colour style</p>
+          <div class="pills">
+            <button type="button" class="small theme-choice" data-palette-choice="orchid">Graphite &amp; Orchid</button>
+            <button type="button" class="small theme-choice" data-palette-choice="mocha">Mocha &amp; Rose</button>
           </div>
         </div>
       </section>
     </main>
   </div>
 
+  <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>
