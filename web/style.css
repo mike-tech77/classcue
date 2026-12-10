@@ -509,7 +509,6 @@ button:active, .pill:active { transform: scale(0.97); }
 
 /* ---------- home ---------- */
 .eyebrow { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
-.hero h2 { font-size: 26px; margin: 2px 0 4px; }
 .card h3 { margin: 0 0 10px; font-size: 16px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .grid2 > .card { margin-bottom: 18px; }
@@ -519,7 +518,7 @@ button:active, .pill:active { transform: scale(0.97); }
 .next-box small { display: block; opacity: 0.85; margin-top: 2px; }
 .today-row { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .today-row:last-child { border-bottom: none; }
-.today-row .t { width: 108px; font-weight: 700; font-size: 14px; }
+.today-row .t { width: 150px; font-weight: 700; font-size: 14px; }
 .today-row .n { flex: 1; }
 .today-row .n b { color: var(--c, var(--accent-deep)); }
 .today-row small { color: var(--muted); display: block; }
@@ -555,6 +554,28 @@ button:active, .pill:active { transform: scale(0.97); }
 .inline input { width: 70px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 15px; }
 .note { color: var(--muted); font-size: 13px; line-height: 1.5; }
 
+/* ---------- sign in / create account ---------- */
+.seg.tabs { display: flex; width: 100%; margin: 14px 0 4px; }
+.seg.tabs button { flex: 1; }
+
+/* ---------- account settings ---------- */
+.inline-fields { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.inline-fields select, .inline-fields input {
+  padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font: inherit; font-size: 14px; max-width: 200px;
+}
+button.danger { background: var(--ruby); color: white; }
+
+/* ---------- settings ---------- */
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 0; border-top: 1px solid var(--line); }
+.setting b { display: block; }
+.setting small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+html[data-size="small"] body { zoom: 0.92; }
+html[data-size="large"] body { zoom: 1.12; }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation: none !important; transition: none !important;
+}
+
 .theme-choice[aria-pressed="true"] { background: var(--accent); color: white; border-color: transparent; }
 
 /* ---------- phones: sidebar becomes a bottom bar ---------- */
@@ -582,7 +603,10 @@ button:active, .pill:active { transform: scale(0.97); }
   .nav-btn { flex: 1; min-width: 0; flex-direction: column; gap: 2px; align-items: center; justify-content: center; padding: 6px 2px; font-size: 10px; }
   .nav-btn .full { display: none; }
   .nav-btn .short { display: inline; }
-  main { padding: 16px 12px 90px; }
+  .nav-btn.more { display: none; }              /* Free time and Reminders are reached from Home on a phone */
+  .nav-btn { font-size: 11px; }
+  .sidebar { padding-bottom: max(6px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255, 255, 255, 0.14); }
+  main { padding: 16px 12px 96px; }
   .facts { grid-template-columns: 100px 1fr; }
   #toasts { left: 12px; right: 12px; bottom: 76px; max-width: none; }
 }
@@ -615,3 +639,71 @@ html[data-theme="dark"] .course b,
 html[data-theme="dark"] .today-row .n b { color: color-mix(in srgb, var(--c) 40%, white); }
 html[data-theme="dark"] .slot.clash .name { color: var(--ruby); }
 html[data-theme="dark"] .slot.study .name { color: var(--good); }
+
+/* ---------- dashboard banner ---------- */
+.banner {
+  position: relative; overflow: hidden; border-radius: 20px; margin-bottom: 18px;
+  background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent);
+  color: var(--ink); min-height: 150px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.banner-art {                      /* a faint strip on the right; it fades out before the text */
+  position: absolute; top: 0; right: 0; bottom: 0; width: 38%; opacity: 0.45; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+}
+.banner-art svg, .banner-art canvas { width: 100%; height: 100%; display: block; }
+.banner-body {
+  position: relative; z-index: 1; padding: 24px 28px;
+  display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap;
+}
+.banner .eyebrow { color: var(--muted); }
+.banner h2 { color: var(--ink); font-size: 30px; margin: 4px 0 6px; letter-spacing: -0.5px; }
+.banner-sub { margin: 0 0 12px; color: var(--muted); }
+.banner-chip { display: inline-block; background: var(--chip-bg); color: var(--chip-ink); border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; }
+.clock { text-align: right; }
+.clock #clockTime { font-size: 40px; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.clock small { color: var(--muted); font-size: 14px; }
+
+/* circuit art: faint traces, with a light pulse travelling along each one */
+.circuit-base path { fill: none; stroke: var(--spark); stroke-opacity: 0.28; stroke-width: 1.6; }
+.circuit-base circle { fill: var(--spark); fill-opacity: 0.55; }
+.circuit-base rect { fill: none; stroke: var(--spark); stroke-opacity: 0.3; stroke-width: 1.4; }
+.circuit-grid path { stroke: var(--spark); stroke-opacity: 0.07; stroke-width: 1; }
+.circuit-pulse path { fill: none; stroke: var(--spark2); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 36 964; stroke-dashoffset: 1000; animation: pulseRun 7s linear infinite; filter: drop-shadow(0 0 4px var(--spark2)); }
+@keyframes pulseRun { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .circuit-pulse path { animation: none; } }
+
+/* ---------- now card ---------- */
+.live { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; color: var(--good); }
+.live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); animation: livePulse 1.6s ease-out infinite; }
+@keyframes livePulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent2) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+.now-course { font-size: 26px; font-weight: 800; margin: 6px 0 2px; color: var(--c, var(--accent-deep)); }
+.now-meta { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.progress { height: 10px; border-radius: 999px; background: var(--soft); overflow: hidden; margin: 14px 0 6px; }
+.progress i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 1s linear; }
+.progress-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 600; }
+.idle { text-align: center; padding: 18px 6px; color: var(--muted); }
+.idle b { display: block; font-size: 18px; color: var(--ink); margin-bottom: 4px; }
+
+/* ---------- next-class ring ---------- */
+.next-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.ring { position: relative; width: 132px; height: 132px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 10; }
+.ring .track { stroke: var(--soft); }
+.ring .fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1s linear; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ring-text b { font-size: 22px; line-height: 1.1; }
+.ring-text small { color: var(--muted); font-size: 12px; }
+.next-info .what { font-size: 20px; font-weight: 800; color: var(--c, var(--accent-deep)); }
+
+@media (max-width: 800px) {
+  .clock { text-align: left; }
+  .clock #clockTime { font-size: 34px; }
+  .banner h2 { font-size: 24px; }
+  .banner-art { display: none; }
+}
+@media print { .banner { display: none !important; } }
+html[data-theme="dark"] .now-course, html[data-theme="dark"] .next-info .what { color: color-mix(in srgb, var(--c, var(--accent)) 45%, white); }

@@ -29,7 +29,12 @@ public class Server {
         server.createContext("/api/courses", Server::courses);
         server.createContext("/api/timetable", Server::timetable);
         server.createContext("/api/plan", Server::plan);
-        server.createContext("/api/profile", Server::profile);
+        server.createContext("/api/signup", Server::signup);
+        server.createContext("/api/login", Server::login);
+        server.createContext("/api/logout", Server::logout);
+        server.createContext("/api/me", Server::me);
+        server.createContext("/api/account", Server::account);
+        server.createContext("/api/delete", Server::deleteAccount);
         server.createContext("/api/registration", Server::registration);
         server.createContext("/api/preferences", Server::preferences);
         server.createContext("/", Server::page);          // everything else: the web page files
@@ -191,12 +196,24 @@ public class Server {
         }
     }
 
-    // POST /api/profile   body: username=..&programme=CE&level=200
-    // Finds or creates the student and returns their saved courses and study settings.
-    static void profile(HttpExchange ex) throws IOException {
+    // The JSON the browser needs after signing in: the profile, the saved courses and the study settings
+    static String studentJson(Students.Profile p, boolean isNew) throws SQLException {
+        String reg = Students.loadRegistration(p.id);
+        Students.Prefs prefs = Students.loadPreferences(p.id);
+        return "{\"student\":{\"username\":" + q(p.username)
+                + ",\"programme\":" + q(p.programme) + ",\"level\":" + p.level + "}"
+                + ",\"isNew\":" + isNew
+                + ",\"registration\":" + q(reg)
+                + ",\"preferences\":" + prefsJson(prefs) + "}";
+    }
+
+    // POST /api/signup   body: username=..&password=..&programme=CE&level=200
+    // Creates a new account (never touches an existing one) and signs it in.
+    static void signup(HttpExchange ex) throws IOException {
         if (!requirePost(ex)) return;
         String body = readBody(ex);
         String username = trimmed(getParam(body, "username"));
+        String password = getParam(body, "password");
         String programme = getParam(body, "programme");
         int level = intParam(body, "level", 0);
 
@@ -204,8 +221,12 @@ public class Server {
             send(ex, 400, error("Username must be 3 to 30 characters: letters, numbers, dot, dash or underscore."));
             return;
         }
+        if (!Passwords.valid(password)) {
+            send(ex, 400, error("Password must be 8 to 64 characters."));
+            return;
+        }
         if (!Students.validProgramme(programme)) {
-            send(ex, 400, error("Choose a department."));
+            send(ex, 400, error("Choose a programme."));
             return;
         }
         if (!Students.validLevel(level)) {
@@ -214,25 +235,147 @@ public class Server {
         }
 
         try {
-            Students.Profile p = Students.findOrCreate(username, programme, level);
-            String reg = Students.loadRegistration(p.id);
-            Students.Prefs prefs = Students.loadPreferences(p.id);
-            send(ex, 200, "{\"student\":{\"username\":" + q(p.username)
-                    + ",\"programme\":" + q(p.programme) + ",\"level\":" + p.level + "}"
-                    + ",\"isNew\":" + p.isNew
-                    + ",\"registration\":" + q(reg)
-                    + ",\"preferences\":" + prefsJson(prefs) + "}");
+            Students.Profile p = null;
+            if (Students.findByUsername(username) == null) {
+                p = Students.create(username, Passwords.hash(password), programme, level);
+            }
+            if (p == null) {
+                send(ex, 409, error("That username is taken. Choose another one, or sign in."));
+                return;
+            }
+            Sessions.start(ex, p.username);
+            send(ex, 200, studentJson(p, true));
         } catch (SQLException e) {
             dbError(ex, e);
         }
     }
 
-    // POST /api/registration   body: username=..&reg=CE 251:,CE 271:A
-    // Saves the student's chosen courses and groups (replacing the old list).
-    static void registration(HttpExchange ex) throws IOException {
+    // POST /api/login   body: username=..&password=..
+    // Checks the password and signs the student in. It returns their saved courses and study settings.
+    static void login(HttpExchange ex) throws IOException {
         if (!requirePost(ex)) return;
         String body = readBody(ex);
         String username = trimmed(getParam(body, "username"));
+        String password = getParam(body, "password");
+
+        if (!Students.validUsername(username) || password == null || password.isEmpty()) {
+            send(ex, 401, error("Wrong username or password."));
+            return;
+        }
+
+        try {
+            Students.Profile p = Students.findByUsername(username);
+            if (p == null) {
+                send(ex, 401, error("Wrong username or password."));      // same message: do not reveal which part
+                return;
+            }
+            if (p.passwordHash == null) {
+                // an account made before passwords existed: the first sign-in chooses its password
+                if (!Passwords.valid(password)) {
+                    send(ex, 400, error("This account has no password yet. Type the password you want (8 to 64 characters)."));
+                    return;
+                }
+                Students.setPassword(p.id, Passwords.hash(password));
+            } else if (!Passwords.check(password, p.passwordHash)) {
+                send(ex, 401, error("Wrong username or password."));
+                return;
+            }
+            Sessions.start(ex, p.username);
+            send(ex, 200, studentJson(p, false));
+        } catch (SQLException e) {
+            dbError(ex, e);
+        }
+    }
+
+    // POST /api/logout   signs the student out
+    static void logout(HttpExchange ex) throws IOException {
+        if (!requirePost(ex)) return;
+        Sessions.end(ex);
+        send(ex, 200, "{\"ok\":true}");
+    }
+
+    // GET /api/me   who is signed in? (so a page refresh keeps you signed in)
+    static void me(HttpExchange ex) throws IOException {
+        String username = Sessions.who(ex);
+        try {
+            Students.Profile p = (username == null) ? null : Students.findByUsername(username);
+            if (p == null) {
+                send(ex, 200, "{\"student\":null}");
+                return;
+            }
+            send(ex, 200, studentJson(p, false));
+        } catch (SQLException e) {
+            dbError(ex, e);
+        }
+    }
+
+    // POST /api/account   body: programme=CE&level=200
+    // The signed-in student changes programme or level. Changing either clears their saved courses.
+    static void account(HttpExchange ex) throws IOException {
+        if (!requirePost(ex)) return;
+        String body = readBody(ex);
+        String programme = getParam(body, "programme");
+        int level = intParam(body, "level", 0);
+        String username = Sessions.who(ex);
+
+        if (username == null) {
+            send(ex, 401, error("Please sign in again."));
+            return;
+        }
+        if (!Students.validProgramme(programme) || !Students.validLevel(level)) {
+            send(ex, 400, error("Choose a programme and a level."));
+            return;
+        }
+
+        try {
+            Students.Profile p = Students.findByUsername(username);
+            if (p == null) {
+                send(ex, 401, error("Please sign in again."));
+                return;
+            }
+            if (!p.programme.equals(programme) || p.level != level) {
+                Students.changeProgrammeLevel(p.id, programme, level);
+                p.programme = programme;
+                p.level = level;
+            }
+            send(ex, 200, studentJson(p, false));
+        } catch (SQLException e) {
+            dbError(ex, e);
+        }
+    }
+
+    // POST /api/delete   body: password=..
+    // Deletes the signed-in student's account and everything saved for it. The password must be typed again.
+    static void deleteAccount(HttpExchange ex) throws IOException {
+        if (!requirePost(ex)) return;
+        String password = getParam(readBody(ex), "password");
+        String username = Sessions.who(ex);
+
+        if (username == null) {
+            send(ex, 401, error("Please sign in again."));
+            return;
+        }
+        try {
+            Students.Profile p = Students.findByUsername(username);
+            if (p == null || p.passwordHash == null || password == null
+                    || !Passwords.check(password, p.passwordHash)) {
+                send(ex, 401, error("Wrong password."));
+                return;
+            }
+            Students.delete(p.id);
+            Sessions.end(ex);
+            send(ex, 200, "{\"deleted\":true}");
+        } catch (SQLException e) {
+            dbError(ex, e);
+        }
+    }
+
+    // POST /api/registration   body: reg=CE 251:,CE 271:A
+    // Saves the signed-in student's chosen courses and groups (replacing the old list).
+    static void registration(HttpExchange ex) throws IOException {
+        if (!requirePost(ex)) return;
+        String body = readBody(ex);
+        String username = Sessions.who(ex);
         Map<String, String> registered = parseReg(getParam(body, "reg"));
 
         if (registered.size() > 40) {
@@ -247,9 +390,9 @@ public class Server {
         }
 
         try {
-            int id = Students.validUsername(username) ? Students.findId(username) : -1;
+            int id = (username == null) ? -1 : Students.findId(username);
             if (id < 0) {
-                send(ex, 404, error("Unknown student. Start again from the welcome page."));
+                send(ex, 401, error("Please sign in again."));
                 return;
             }
             Students.saveRegistration(id, registered);
@@ -259,11 +402,11 @@ public class Server {
         }
     }
 
-    // POST /api/preferences   body: username=..&hours=8&when=17-22&free=Friday&focus=CE 273,CE 277
+    // POST /api/preferences   body: hours=8&when=17-22&free=Friday&focus=CE 273,CE 277
     static void preferences(HttpExchange ex) throws IOException {
         if (!requirePost(ex)) return;
         String body = readBody(ex);
-        String username = trimmed(getParam(body, "username"));
+        String username = Sessions.who(ex);
 
         Students.Prefs p = new Students.Prefs();
         p.hours = intParam(body, "hours", 0);
@@ -286,9 +429,9 @@ public class Server {
         }
 
         try {
-            int id = Students.validUsername(username) ? Students.findId(username) : -1;
+            int id = (username == null) ? -1 : Students.findId(username);
             if (id < 0) {
-                send(ex, 404, error("Unknown student. Start again from the welcome page."));
+                send(ex, 401, error("Please sign in again."));
                 return;
             }
             Students.savePreferences(id, p);
@@ -409,7 +552,7 @@ public class Server {
     static void send(HttpExchange ex, int status, String json) throws IOException {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
-        ex.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
+        ex.getResponseHeaders().add("Cache-Control", "no-store");      // answers about a student are never reused
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(bytes);

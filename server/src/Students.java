@@ -1,6 +1,7 @@
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ public class Students {
         public String username;
         public String programme;   // "CE" or "DS"
         public int level;          // 100, 200, 300 or 400
-        public boolean isNew;      // true if this call created the profile
+        public String passwordHash;   // the stored hash (null for accounts made before passwords)
     }
 
     public static class Prefs {
@@ -64,49 +65,79 @@ public class Students {
 
     // ---------- profile ----------
 
-    // Finds the student with this username, or creates one.
-    // If an existing student picks a different programme or level, we update it
-    // and clear their old course choices (they belong to the old level).
-    public static Profile findOrCreate(String username, String programme, int level) throws SQLException {
-        try (Connection conn = Db.connect()) {
-            Profile p = new Profile();
-
-            String find = "SELECT id, username, programme, level FROM students WHERE username = ?";
-            try (PreparedStatement stmt = conn.prepareStatement(find)) {
-                stmt.setString(1, username);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    if (rs.next()) {
-                        p.id = rs.getInt("id");
-                        p.username = rs.getString("username");
-                        p.isNew = false;
-                        boolean moved = !rs.getString("programme").equals(programme)
-                                || rs.getInt("level") != level;
-                        if (moved) {
-                            updateProfile(conn, p.id, programme, level);
-                        }
-                        p.programme = programme;
-                        p.level = level;
-                        return p;
-                    }
+    // Finds a student by username (MySQL ignores capital letters here, so Mike and mike are the same).
+    // Returns null if there is no such student.
+    public static Profile findByUsername(String username) throws SQLException {
+        String sql = "SELECT id, username, password_hash, programme, level FROM students WHERE username = ?";
+        try (Connection conn = Db.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, username);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
                 }
+                Profile p = new Profile();
+                p.id = rs.getInt("id");
+                p.username = rs.getString("username");
+                p.passwordHash = rs.getString("password_hash");
+                p.programme = rs.getString("programme");
+                p.level = rs.getInt("level");
+                return p;
             }
+        }
+    }
 
-            String insert = "INSERT INTO students (username, programme, level) VALUES (?, ?, ?)";
-            try (PreparedStatement stmt = conn.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS)) {
-                stmt.setString(1, username);
-                stmt.setString(2, programme);
-                stmt.setInt(3, level);
+    // Creates a student. Returns null if that username is already taken.
+    public static Profile create(String username, String passwordHash, String programme, int level)
+            throws SQLException {
+        String sql = "INSERT INTO students (username, password_hash, programme, level) VALUES (?, ?, ?, ?)";
+        try (Connection conn = Db.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setString(1, username);
+            stmt.setString(2, passwordHash);
+            stmt.setString(3, programme);
+            stmt.setInt(4, level);
+            try {
                 stmt.executeUpdate();
-                try (ResultSet keys = stmt.getGeneratedKeys()) {
-                    keys.next();
-                    p.id = keys.getInt(1);
-                }
+            } catch (SQLIntegrityConstraintViolationException e) {
+                return null;                                   // the username is UNIQUE, so it is taken
+            }
+            Profile p = new Profile();
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                keys.next();
+                p.id = keys.getInt(1);
             }
             p.username = username;
+            p.passwordHash = passwordHash;
             p.programme = programme;
             p.level = level;
-            p.isNew = true;
             return p;
+        }
+    }
+
+    // Saves a new password hash (used when an old account without a password signs in for the first time)
+    public static void setPassword(int id, String passwordHash) throws SQLException {
+        try (Connection conn = Db.connect();
+             PreparedStatement stmt = conn.prepareStatement("UPDATE students SET password_hash = ? WHERE id = ?")) {
+            stmt.setString(1, passwordHash);
+            stmt.setInt(2, id);
+            stmt.executeUpdate();
+        }
+    }
+
+    // Moves the student to another programme or level. Their saved courses belong to the old one, so they are cleared.
+    public static void changeProgrammeLevel(int id, String programme, int level) throws SQLException {
+        try (Connection conn = Db.connect()) {
+            updateProfile(conn, id, programme, level);
+        }
+    }
+
+    // Deletes the student. The saved courses and study settings go with them (ON DELETE CASCADE).
+    public static void delete(int id) throws SQLException {
+        try (Connection conn = Db.connect();
+             PreparedStatement stmt = conn.prepareStatement("DELETE FROM students WHERE id = ?")) {
+            stmt.setInt(1, id);
+            stmt.executeUpdate();
         }
     }
 

@@ -1,7 +1,25 @@
 // The page is served by the Java server, so addresses are relative (no "http://localhost:8080" needed)
 const API = "";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const DEPARTMENTS = { CE: "Computer Science and Engineering", DS: "Data Science" };
+// Programme codes (they match the course codes in the database) and their full names
+const PROGRAMMES = { CE: "Computer Science and Engineering", DS: "Data Science" };
+
+// The school's departments and the programmes inside each one.
+// To show another department on the welcome page, add a line here.
+const SCHOOL = [
+  { name: "Computer and Data Analytics", programmes: ["CE", "DS"] }
+];
+
+// The department a programme belongs to
+function departmentOf(code) {
+  const found = SCHOOL.find(d => d.programmes.includes(code));
+  return found ? found.name : "";
+}
+
+// Read one saved setting from this browser (with a fallback if nothing is saved)
+function savedSetting(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+}
 
 // One jewel colour per course, so the week is easy to scan
 // purples, greens and a graphite, so the courses are easy to tell apart
@@ -28,6 +46,7 @@ function esc(text) {
 async function post(path, fields) {
   const response = await fetch(API + path, { method: "POST", body: new URLSearchParams(fields) });
   const data = await response.json();
+  if (data.error === "Please sign in again.") backToWelcome("Your session ended. Please sign in again.");
   if (data.error) throw new Error(data.error);
   return data;
 }
@@ -41,9 +60,48 @@ async function get(path) {
 
 /* ================= welcome page ================= */
 
-document.getElementById("department").addEventListener("change", function () {
-  document.body.dataset.dept = this.value;          // switches the colours and artwork
+// Fill the Department list, then the Programme list for the chosen department
+function fillDepartments() {
+  document.getElementById("department").innerHTML =
+    SCHOOL.map((d, i) => `<option value="${i}">${esc(d.name)}</option>`).join("");
+  fillProgrammes();
+}
+function fillProgrammes() {
+  const list = SCHOOL[Number(document.getElementById("department").value)].programmes;
+  document.getElementById("programme").innerHTML =
+    list.map(code => `<option value="${code}">${esc(PROGRAMMES[code])}</option>`).join("");
+  document.body.dataset.dept = list[0];            // switches the colours and artwork
+}
+document.getElementById("department").addEventListener("change", fillProgrammes);
+document.getElementById("programme").addEventListener("change", function () {
+  document.body.dataset.dept = this.value;
 });
+fillDepartments();
+
+// the Programme box in Settings lists every programme, grouped by department
+document.getElementById("setProgramme").innerHTML = SCHOOL.map(d =>
+  `<optgroup label="${esc(d.name)}">` +
+  d.programmes.map(code => `<option value="${code}">${esc(PROGRAMMES[code])}</option>`).join("") +
+  "</optgroup>").join("");
+
+// The welcome card has two modes: "signin" (username and password) and "signup" (adds department, programme, level)
+let mode = "signin";
+
+function setMode(next) {
+  mode = next;
+  for (const button of document.querySelectorAll("#modeSeg button")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === next ? "true" : "false");
+  }
+  const signup = next === "signup";
+  document.getElementById("createOnly").hidden = !signup;
+  document.getElementById("formTitle").textContent = signup ? "Create account" : "Sign in";
+  document.getElementById("continue").textContent = signup ? "Create account" : "Sign in";
+  document.getElementById("formHint").textContent = signup
+    ? "Choose a username and a password of at least 8 characters."
+    : "Welcome back. Enter your username and password.";
+  document.getElementById("password").autocomplete = signup ? "new-password" : "current-password";
+  document.getElementById("profileMessage").textContent = "";
+}
 
 async function onContinue(event) {
   event.preventDefault();
@@ -51,12 +109,17 @@ async function onContinue(event) {
   message.textContent = "";
 
   const username = document.getElementById("username").value.trim();
-  const programme = document.getElementById("department").value;
-  const level = document.getElementById("level").value;
+  const password = document.getElementById("password").value;
 
   let data;
   try {
-    data = await post("/api/profile", { username, programme, level });
+    if (mode === "signup") {
+      const programme = document.getElementById("programme").value;
+      const level = document.getElementById("level").value;
+      data = await post("/api/signup", { username, password, programme, level });
+    } else {
+      data = await post("/api/login", { username, password });
+    }
   } catch (error) {
     message.textContent = error.message === "Failed to fetch"
       ? "Cannot reach the ClassCue server. Is Server.java running?"
@@ -64,12 +127,13 @@ async function onContinue(event) {
     return;
   }
   try { localStorage.setItem("classcueUser", username); } catch (e) { /* storage may be blocked */ }
+  document.getElementById("password").value = "";
   await startApp(data);
 }
 
 /* ================= app ================= */
 
-async function startApp(data) {
+async function startApp(data, quiet = false) {
   student = data.student;
   document.body.dataset.dept = student.programme;
   document.getElementById("welcome").hidden = true;
@@ -80,8 +144,11 @@ async function startApp(data) {
     data.isNew ? "Welcome to ClassCue." : "Welcome back.";
   document.getElementById("profName").textContent = student.username;
   document.getElementById("profUser").textContent = student.username;
-  document.getElementById("profDept").textContent = DEPARTMENTS[student.programme];
+  document.getElementById("profDept").textContent = departmentOf(student.programme);
+  document.getElementById("profProg").textContent = PROGRAMMES[student.programme];
   document.getElementById("profLevel").textContent = "Level " + student.level;
+  document.getElementById("setProgramme").value = student.programme;
+  document.getElementById("setLevel").value = String(student.level);
   document.getElementById("avatar").textContent = student.username.charAt(0).toUpperCase();
   document.getElementById("sideAvatar").textContent = student.username.charAt(0).toUpperCase();
   document.getElementById("sideName").textContent = student.username;
@@ -110,6 +177,10 @@ async function startApp(data) {
   const savedMap = parseRegistration(data.registration);     // null if nothing saved yet
   shown = pool.filter(c => c.level === student.level || (savedMap && c.code in savedMap));
   renderCourses(savedMap);
+  if (!quiet && !data.isNew) {
+    toast("Welcome back, " + student.username, "ok",
+      savedMap ? "Your saved courses are loaded." : "You have not saved any courses yet.");
+  }
 
   applyPreferences(data.preferences);
 
@@ -134,7 +205,7 @@ function parseRegistration(text) {
 
 function renderCourses(savedMap) {
   // returning student: take the group from what was saved
-  group = "A";
+  group = savedSetting("classcueGroup", "A");        // the default chosen in Settings
   if (savedMap) {
     const saved = Object.values(savedMap).filter(g => g !== "");
     if (saved.includes("AB")) group = "AB";
@@ -182,6 +253,7 @@ function addTile(course, checked) {
   row.querySelector("label").addEventListener("click", () => {
     const box = row.querySelector(".course-check");
     box.checked = !box.checked;
+    saveSoon();
   });
   document.getElementById("courses").appendChild(row);
 }
@@ -208,6 +280,7 @@ function addCarryOver() {
   addTile(course, true);
   refreshCarryChoices();
   refreshGroupBar();
+  saveSoon();
 }
 
 // Turn the ticked courses into "CE 251:,CE 271:A,..."
@@ -255,7 +328,7 @@ async function buildTimetable(save = true, go = true) {
 
   let data;
   try {
-    if (save) await post("/api/registration", { username: student.username, reg });
+    if (save) await post("/api/registration", { reg });
     data = await get("/api/timetable?reg=" + encodeURIComponent(reg));
   } catch (error) {
     message.textContent = error.message === "Failed to fetch"
@@ -336,7 +409,7 @@ function drawWeek() {
   document.getElementById("summary").innerHTML =
     `<span class="chip">${data.slots.length} classes this week</span>` + clashChip + studyChip + noteChip;
   document.getElementById("printTitle").textContent =
-    "ClassCue timetable · " + student.username + " · " + DEPARTMENTS[student.programme] +
+    "ClassCue timetable · " + student.username + " · " + PROGRAMMES[student.programme] +
     " · Level " + student.level + " · Semester 1, 2026/2027";
 
   const week = document.getElementById("week");
@@ -401,7 +474,7 @@ async function buildPlan(save = true, go = true) {
   try {
     if (save) {
       try {
-        await post("/api/preferences", { username: student.username, hours, when, free, focus });
+        await post("/api/preferences", { hours, when, free, focus });
       } catch (error) {
         message.textContent = "Could not save your settings: " + error.message;
       }
@@ -429,12 +502,85 @@ async function buildPlan(save = true, go = true) {
   }
 }
 
-function switchStudent() {
+// Show the welcome page again (used after signing out, deleting the account, or a lost session)
+function backToWelcome(text) {
   student = null;
   document.getElementById("app").hidden = true;
   document.getElementById("welcome").hidden = false;
-  document.getElementById("profileMessage").textContent = "";
+  document.getElementById("password").value = "";
+  setMode("signin");
+  document.getElementById("profileMessage").textContent = text || "";
   window.scrollTo(0, 0);
+}
+
+async function signOut() {
+  try { await post("/api/logout", {}); } catch (error) { /* we leave anyway */ }
+  backToWelcome("");
+}
+
+// Change programme or level (the server clears the saved courses that belonged to the old ones)
+async function saveAccount() {
+  const programme = document.getElementById("setProgramme").value;
+  const level = document.getElementById("setLevel").value;
+  if (programme === student.programme && Number(level) === student.level) {
+    toast("Nothing to change");
+    return;
+  }
+  if (!confirm("Changing your programme or level clears your saved courses. Continue?")) return;
+  let data;
+  try {
+    data = await post("/api/account", { programme, level });
+  } catch (error) {
+    toast(error.message, "bad");
+    return;
+  }
+  await startApp(data, true);
+  toast("Account updated", "ok");
+}
+
+async function deleteAccount() {
+  const box = document.getElementById("deletePassword");
+  if (box.value === "") {
+    toast("Type your password first", "bad");
+    return;
+  }
+  if (!confirm("Delete your account and everything saved for it? This cannot be undone.")) return;
+  try {
+    await post("/api/delete", { password: box.value });
+  } catch (error) {
+    toast(error.message, "bad");
+    return;
+  }
+  box.value = "";
+  try { localStorage.removeItem("classcueUser"); localStorage.removeItem("classcueLeads:" + student.username); } catch (e) { /* ignore */ }
+  document.getElementById("username").value = "";
+  backToWelcome("");
+  toast("Your account was deleted", "ok");
+}
+
+// ---- save the ticked courses by themselves a moment after every change ----
+let saveTimer = null;
+
+function showSaved(text) {
+  const note = document.getElementById("saveNote");
+  note.textContent = text;
+  clearTimeout(note.hideTimer);
+  note.hideTimer = setTimeout(() => { note.textContent = ""; }, 2500);
+}
+
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    if (!student) return;
+    const reg = buildRegistration();
+    if (reg === "") return;                  // nothing ticked: keep what was saved
+    try {
+      await post("/api/registration", { reg });
+      showSaved("Saved to your account");
+    } catch (error) {
+      showSaved("Could not save: " + error.message);
+    }
+  }, 700);
 }
 
 /* ================= tabs, theme, PDF ================= */
@@ -442,6 +588,7 @@ function switchStudent() {
 // Show one tab of the app and hide the others
 function showView(name) {
   if (name === "home") drawHome();          // refresh the greeting and the countdown
+  if (name === "settings") drawSettingsNotif();
   for (const view of document.querySelectorAll(".view")) {
     view.hidden = view.id !== "view-" + name;
   }
@@ -503,12 +650,31 @@ document.getElementById("build").addEventListener("click", () => buildTimetable(
 document.getElementById("plan").addEventListener("click", () => buildPlan(true));
 document.getElementById("carryAdd").addEventListener("click", addCarryOver);
 for (const button of document.querySelectorAll("#groupSeg button")) {
-  button.addEventListener("click", () => setGroup(button.dataset.group));
+  button.addEventListener("click", () => { setGroup(button.dataset.group); saveSoon(); });
 }
-document.getElementById("switch").addEventListener("click", switchStudent);
+document.getElementById("courses").addEventListener("change", saveSoon);      // ticking a box with the keyboard
+document.getElementById("signout").addEventListener("click", signOut);
+document.getElementById("saveAccount").addEventListener("click", saveAccount);
+document.getElementById("deleteAccount").addEventListener("click", deleteAccount);
+for (const button of document.querySelectorAll("#modeSeg button")) {
+  button.addEventListener("click", () => setMode(button.dataset.mode));
+}
+setMode("signin");
 
 // remember the last username in this browser, as a convenience
 try {
   const last = localStorage.getItem("classcueUser");
   if (last) document.getElementById("username").value = last;
 } catch (e) { /* storage may be blocked */ }
+
+// When the page opens: is someone already signed in (the browser still has a valid cookie)?
+(async function () {
+  try {
+    const data = await get("/api/me");
+    if (data.student) {
+      await startApp(data, true);
+      return;
+    }
+  } catch (error) { /* the server may be off: the welcome page explains it when you press the button */ }
+  document.getElementById("welcome").hidden = false;
+})();

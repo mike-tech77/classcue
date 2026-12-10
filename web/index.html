@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ClassCue</title>
   <link rel="stylesheet" href="style.css">
   <script>
@@ -17,13 +17,17 @@
       var palette = null;
       try { palette = localStorage.getItem("classcuePalette"); } catch (e) {}
       document.documentElement.dataset.palette = palette === "mocha" ? "mocha" : "orchid";
+      var size = null, motion = null;
+      try { size = localStorage.getItem("classcueSize"); motion = localStorage.getItem("classcueMotion"); } catch (e) {}
+      if (size === "small" || size === "large") document.documentElement.dataset.size = size;
+      if (motion === "off") document.documentElement.dataset.motion = "off";
     })();
   </script>
 </head>
 <body data-dept="CE">
 
   <!-- ================= WELCOME ================= -->
-  <section id="welcome" class="welcome">
+  <section id="welcome" class="welcome" hidden>
     <button type="button" class="theme-fab theme-toggle" aria-label="Switch light or dark theme"></button>
     <div class="art-panel">
       <div class="brand">Class<span>Cue</span></div>
@@ -103,32 +107,40 @@
     </div>
 
     <div class="form-panel">
-      <form id="profileForm" class="login-card" autocomplete="off">
-        <h2>Get started</h2>
-        <p class="hint">Tell ClassCue who you are and what you study.</p>
+      <form id="profileForm" class="login-card">
+        <h2 id="formTitle">Sign in</h2>
+        <div class="seg tabs" id="modeSeg">
+          <button type="button" data-mode="signin" aria-pressed="true">Sign in</button>
+          <button type="button" data-mode="signup" aria-pressed="false">Create account</button>
+        </div>
+        <p class="hint" id="formHint"></p>
 
         <label>Username
-          <input id="username" type="text" maxlength="30" placeholder="e.g. mike" required>
+          <input id="username" type="text" maxlength="30" placeholder="e.g. mike" autocomplete="username" required>
         </label>
-        <label>Department
-          <select id="department">
-            <option value="CE">Computer Science and Engineering</option>
-            <option value="DS">Data Science</option>
-          </select>
-        </label>
-        <label>Level
-          <select id="level">
-            <option value="100">Level 100</option>
-            <option value="200" selected>Level 200</option>
-            <option value="300">Level 300</option>
-            <option value="400">Level 400</option>
-          </select>
+        <label>Password
+          <input id="password" type="password" maxlength="64" autocomplete="current-password" required>
         </label>
 
-        <button type="submit" id="continue">Continue</button>
+        <div id="createOnly" hidden>
+          <label>Department
+            <select id="department"></select>
+          </label>
+          <label>Programme
+            <select id="programme"></select>
+          </label>
+          <label>Level
+            <select id="level">
+              <option value="100">Level 100</option>
+              <option value="200" selected>Level 200</option>
+              <option value="300">Level 300</option>
+              <option value="400">Level 400</option>
+            </select>
+          </label>
+        </div>
+
+        <button type="submit" id="continue">Sign in</button>
         <p id="profileMessage" class="error"></p>
-
-        <p class="note">No password yet. Your courses and study settings are saved under your username.</p>
         <button type="button" class="ghost" disabled>School Google sign-in: coming soon</button>
       </form>
     </div>
@@ -143,10 +155,10 @@
         <button type="button" data-view="home" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/><path d="M9 21v-6h6v6"/></svg></span><span class="full">Home</span><span class="short">Home</span></button>
         <button type="button" data-view="courses" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span><span class="full">Courses</span><span class="short">Courses</span></button>
         <button type="button" data-view="timetable" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><span class="full">Timetable</span><span class="short">Week</span></button>
-        <button type="button" data-view="free" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="full">Free time</span><span class="short">Free</span></button>
+        <button type="button" data-view="free" class="nav-btn more"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="full">Free time</span><span class="short">Free</span></button>
         <button type="button" data-view="study" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-9-1v13c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1zM12 6v13"/></svg></span><span class="full">Study plan</span><span class="short">Study</span></button>
-        <button type="button" data-view="reminders" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><span class="full">Reminders</span><span class="short">Alerts</span></button>
-        <button type="button" data-view="profile" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span><span class="full">Profile</span><span class="short">Me</span></button>
+        <button type="button" data-view="reminders" class="nav-btn more"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><span class="full">Reminders</span><span class="short">Alerts</span></button>
+        <button type="button" data-view="settings" class="nav-btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17" cy="18" r="2.2"/></svg></span><span class="full">Settings</span><span class="short">Settings</span></button>
       </nav>
       <div class="side-user"><span class="avatar sm" id="sideAvatar"></span><span id="sideName"></span></div>
       <button type="button" class="theme-toggle side-theme" aria-label="Switch light or dark theme"></button>
@@ -155,28 +167,46 @@
     <main>
       <!-- ---------- Home ---------- -->
       <section class="view" id="view-home" hidden>
-        <div class="card hero">
-          <p class="eyebrow" id="homeDate"></p>
-          <h2 id="homeHello"></h2>
-          <p class="hint" id="homeSub"></p>
+        <div class="banner">
+          <div class="banner-art" id="bannerArt" aria-hidden="true"></div>
+          <div class="banner-body">
+            <div>
+              <p class="eyebrow" id="homeDate"></p>
+              <h2 id="homeHello"></h2>
+              <p id="homeSub" class="banner-sub"></p>
+              <span class="banner-chip" id="homeProg"></span>
+            </div>
+            <div class="clock">
+              <div id="clockTime">00:00:00</div>
+              <small id="clockDay"></small>
+            </div>
+          </div>
         </div>
+
         <div class="grid2">
+          <div class="card">
+            <h3>Happening now</h3>
+            <div id="nowClass"></div>
+          </div>
           <div class="card">
             <h3>Next class</h3>
             <div id="nextClass"></div>
           </div>
+        </div>
+
+        <div class="grid2">
           <div class="card">
             <h3 id="todayTitle">Today</h3>
             <div id="todayList"></div>
           </div>
-        </div>
-        <div class="card">
-          <h3>This week</h3>
-          <div id="weekStats" class="stats"></div>
-          <div class="quick">
-            <button type="button" data-go="timetable" class="small">Open timetable</button>
-            <button type="button" data-go="free" class="small secondary">Find free time</button>
-            <button type="button" data-go="reminders" class="small secondary">Set reminders</button>
+          <div class="card">
+            <h3>This week</h3>
+            <div id="weekStats" class="stats"></div>
+            <div class="quick">
+              <button type="button" data-go="timetable" class="small">Open timetable</button>
+              <button type="button" data-go="free" class="small secondary">Find free time</button>
+              <button type="button" data-go="reminders" class="small secondary">Set reminders</button>
+            </div>
           </div>
         </div>
       </section>
@@ -206,6 +236,7 @@
 
           <button id="build">Build my timetable</button>
           <p id="message" class="error"></p>
+          <p id="saveNote" class="note"></p>
         </div>
       </section>
 
@@ -313,10 +344,10 @@
         </div>
       </section>
 
-      <!-- ---------- Profile ---------- -->
-      <section class="view" id="view-profile" hidden>
+      <!-- ---------- Settings ---------- -->
+      <section class="view" id="view-settings" hidden>
         <div class="card">
-          <h2>Profile</h2>
+          <h2>Settings</h2>
           <div class="profile-head">
             <div class="avatar" id="avatar"></div>
             <div>
@@ -324,28 +355,105 @@
               <div class="hint" id="greeting"></div>
             </div>
           </div>
-          <dl class="facts">
-            <dt>Username</dt><dd id="profUser"></dd>
-            <dt>Department</dt><dd id="profDept"></dd>
-            <dt>Level</dt><dd id="profLevel"></dd>
-          </dl>
-          <p class="hint">To change your department or level, press "Switch student" and continue with the new choice.</p>
-          <button type="button" id="switch" class="small">Switch student</button>
         </div>
 
         <div class="card">
-          <h2>Appearance</h2>
-          <p class="hint">Choose how ClassCue looks on this device.</p>
-          <p class="label">Mode</p>
-          <div class="pills">
-            <button type="button" class="small theme-choice" data-theme-choice="light">Light</button>
-            <button type="button" class="small theme-choice" data-theme-choice="dark">Dark</button>
+          <h3>Account</h3>
+          <dl class="facts">
+            <dt>Username</dt><dd id="profUser"></dd>
+            <dt>Department</dt><dd id="profDept"></dd>
+            <dt>Programme</dt><dd id="profProg"></dd>
+            <dt>Level</dt><dd id="profLevel"></dd>
+          </dl>
+          <div class="setting">
+            <div><b>Programme and level</b><small>Changing either clears your saved courses</small></div>
+            <div class="inline-fields">
+              <select id="setProgramme"></select>
+              <select id="setLevel">
+                <option value="100">Level 100</option>
+                <option value="200">Level 200</option>
+                <option value="300">Level 300</option>
+                <option value="400">Level 400</option>
+              </select>
+              <button type="button" id="saveAccount" class="small">Save</button>
+            </div>
           </div>
-          <p class="label">Colour style</p>
-          <div class="pills">
-            <button type="button" class="small theme-choice" data-palette-choice="orchid">Graphite &amp; Orchid</button>
-            <button type="button" class="small theme-choice" data-palette-choice="mocha">Mocha &amp; Rose</button>
+          <div class="setting">
+            <div><b>Sign out</b><small>You will need your password to come back</small></div>
+            <button type="button" id="signout" class="small secondary">Sign out</button>
           </div>
+          <div class="setting">
+            <div><b>Delete account</b><small>Removes your profile, courses and study settings for good</small></div>
+            <div class="inline-fields">
+              <input id="deletePassword" type="password" placeholder="Your password" autocomplete="current-password">
+              <button type="button" id="deleteAccount" class="small danger">Delete</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Appearance</h3>
+          <div class="setting">
+            <div><b>Mode</b><small>Light or dark</small></div>
+            <div class="pills">
+              <button type="button" class="small theme-choice" data-theme-choice="light">Light</button>
+              <button type="button" class="small theme-choice" data-theme-choice="dark">Dark</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div><b>Colour style</b><small>The colours of the whole app</small></div>
+            <div class="pills">
+              <button type="button" class="small theme-choice" data-palette-choice="orchid">Graphite &amp; Orchid</button>
+              <button type="button" class="small theme-choice" data-palette-choice="mocha">Mocha &amp; Rose</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div><b>Text size</b><small>Makes everything a little smaller or bigger</small></div>
+            <div class="pills">
+              <button type="button" class="small theme-choice" data-size-choice="small">Small</button>
+              <button type="button" class="small theme-choice" data-size-choice="normal">Normal</button>
+              <button type="button" class="small theme-choice" data-size-choice="large">Large</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div><b>Animations</b><small>Turn off if the app feels slow</small></div>
+            <div class="pills">
+              <button type="button" class="small theme-choice" data-motion-choice="on">On</button>
+              <button type="button" class="small theme-choice" data-motion-choice="off">Off</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Notifications</h3>
+          <div class="setting">
+            <div><b>Browser alerts</b><small id="setNotifState"></small></div>
+            <button type="button" class="small" data-go="reminders">Open reminders</button>
+          </div>
+          <p class="note">Choose how early you are reminded (15 minutes, 30 minutes, 1 hour or 1 day) on the Reminders tab.</p>
+        </div>
+
+        <div class="card">
+          <h3>Timetable</h3>
+          <div class="setting">
+            <div><b>Default group</b><small>Used the first time you open the Courses tab</small></div>
+            <div class="pills">
+              <button type="button" class="small theme-choice" data-defgroup-choice="A">Group A</button>
+              <button type="button" class="small theme-choice" data-defgroup-choice="B">Group B</button>
+              <button type="button" class="small theme-choice" data-defgroup-choice="AB">Both</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>About ClassCue</h3>
+          <dl class="facts">
+            <dt>Version</dt><dd>0.8</dd>
+            <dt>In the database</dt><dd>Your account (password kept only as a hash), courses and study settings</dd>
+            <dt>On this device</dt><dd>Theme, text size, group default and reminders</dd>
+          </dl>
+          <button type="button" id="resetDevice" class="small secondary">Reset device settings</button>
+          <p class="note">This clears only what is stored in this browser. Your timetable stays in the database.</p>
         </div>
       </section>
     </main>
@@ -354,5 +462,31 @@
   <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
   <script src="extras.js"></script>
+  <script>
+    // extras.js holds Home and Settings. If it is old or missing, say so clearly instead of breaking quietly
+    (function () {
+      var need = ["drawHome", "drawSettingsNotif", "onStudentStart"], missing = [];
+      for (var i = 0; i < need.length; i++) {
+        if (typeof window[need[i]] !== "function") missing.push(need[i]);
+      }
+      if (missing.length === 0) return;
+      var bar = document.createElement("div");
+      bar.setAttribute("role", "alert");
+      bar.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;padding:10px 16px;background:#c0143c;color:#fff;font:600 14px system-ui,sans-serif;text-align:center";
+      bar.textContent = "extras.js is old or missing (" + missing.join(", ") + " not found). Replace extras.js with the latest copy, then press Ctrl+Shift+R.";
+      document.body.insertBefore(bar, document.body.firstChild);
+    })();
+  </script>
+  <script>
+    // If the page scripts did not start (old or mixed-up files), show the welcome page, not a blank screen
+    setTimeout(function () {
+      var welcome = document.getElementById("welcome"), app = document.getElementById("app");
+      if (welcome.hidden && app.hidden) {
+        welcome.hidden = false;
+        document.getElementById("profileMessage").textContent =
+          "ClassCue could not start. Press Ctrl+Shift+R. If this stays, the web files are from different versions.";
+      }
+    }, 2500);
+  </script>
 </body>
 </html>

@@ -26,10 +26,12 @@ CREATE TABLE IF NOT EXISTS timetable_slots (
   FOREIGN KEY (course_id) REFERENCES courses(id)
 );
 
--- One row per student profile (no password yet)
+-- One row per student account. The password is stored only as a hash, never as plain text.
+-- password_hash is empty only for accounts made before passwords existed (see add_password.sql).
 CREATE TABLE IF NOT EXISTS students (
   id INT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(30) NOT NULL UNIQUE,
+  password_hash VARCHAR(200) NULL,
   programme VARCHAR(5) NOT NULL,
   level INT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
